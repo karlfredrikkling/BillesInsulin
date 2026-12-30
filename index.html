@@ -85,10 +85,13 @@ async function confirmAction(slot,name){
  const day=selected,record=data[slot],undo=name==='Ångra',active=!!record&&!record.undoneAt;
  if(undo?!active:active)return;
  const dos=slot==='morning'?'morgondosen':'kvällsdosen';
- const dialog=el('confirm');el('modal-title').textContent=undo?'Ångra kvittens?':'Bekräfta kvittens';
- el('question').textContent=undo?'Ångra kvittensen för '+dos+' den '+day+'. Detta ändrar endast registreringen, inte om insulin faktiskt har givits.':'Bekräftar du att '+dos+' den '+day+' redan har givits? Kvitteras som '+name+'.';
- dialog.returnValue='cancel';dialog.showModal();await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
- if(dialog.returnValue!=='yes'||busy||selected!==day||(followToday&&day!==isoDay()))return;
+ if(undo){
+  const dialog=el('confirm');el('modal-title').textContent='Ångra kvittens?';
+  el('question').textContent='Ångra kvittensen för '+dos+' den '+day+'. Detta ändrar endast registreringen, inte om insulin faktiskt har givits.';
+  dialog.returnValue='cancel';dialog.showModal();await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+  if(dialog.returnValue!=='yes'||busy||selected!==day||(followToday&&day!==isoDay()))return;
+ }
+ if(busy||selected!==day||(followToday&&day!==isoDay()))return;
  busy=true;draw();
  try{data=await request('POST',{slot,person:undo?undefined:name,date:day,action:undo?'undo':'ack',expectedRevision:record?.revision||null});lastSync=new Date();fresh=true;offline=false;el('notice').textContent=data.conflict?'Statusen hade ändrats på en annan telefon. Kontrollera innan du försöker igen.':'';}
  catch(e){fresh=false;offline=true;el('notice').textContent='Ändringen kunde inte verifieras. Uppdatera sidan innan du gör något mer.';}
