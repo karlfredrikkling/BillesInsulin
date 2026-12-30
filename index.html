@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f5f7fb"><title>Billes Insulin</title>
+<style>
+*{box-sizing:border-box} :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#14243b;background:#f5f7fb;font-size:16px}
+body{margin:0} main{max-width:480px;margin:auto;padding:22px 18px max(24px,env(safe-area-inset-bottom))}
+header{text-align:center;padding:8px 0 24px} h1{font-size:19px;letter-spacing:-.02em;margin:0 0 10px;font-weight:650} #date{font-size:25px;font-weight:780;letter-spacing:-.035em;margin:0;text-transform:capitalize}
+section{background:white;border:1px solid #e1e6ed;border-radius:22px;padding:20px;margin-bottom:15px;box-shadow:0 4px 18px #12294b08;overflow:hidden}
+.heading{display:flex;align-items:center;gap:12px}.symbol{display:grid;place-items:center;width:45px;height:45px;border-radius:15px;background:#fff2d6;font-size:26px}.evening .symbol{background:#e8eaff}
+h2{font-size:21px;margin:0;letter-spacing:-.03em}.status{border-radius:11px;padding:12px 13px;background:#f1f3f6;color:#54647a;margin:16px 0;font-weight:640;min-height:44px;font-size:15px}.done{background:#ddf6e8;color:#14633a}.warning{background:#fff1d8;color:#684600}
+.avatars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.avatar{border:0;background:transparent;font:inherit;color:#25364d;display:flex;flex-direction:column;align-items:center;gap:7px;padding:6px 1px;border-radius:12px;min-height:84px;cursor:pointer;font-size:13px;font-weight:640}.avatar:disabled{opacity:.42;cursor:default}.avatar:disabled.selected{opacity:1}.face{width:53px;height:53px;display:grid;place-items:center;font-size:29px;border-radius:50%;border:2px solid transparent;background:#eef3f8}.avatar.selected .face{border-color:#209453;background:#d9f6e5}.avatar:focus-visible,button:focus-visible{outline:3px solid #175dcc;outline-offset:3px}.avatar:not(:disabled):active{transform:scale(.94)}
+footer{text-align:center;color:#66758a;font-size:13px;padding:10px 0}.notice{font-size:13px;color:#66758a;line-height:1.45;margin:10px 0;min-height:20px} #refresh{font:inherit;border:1px solid #d5deea;background:white;color:#31465f;border-radius:12px;padding:11px 20px;cursor:pointer;margin-top:8px;font-size:14px;font-weight:650} #refresh:disabled{opacity:.5}
+dialog{max-width:calc(100% - 32px);width:360px;border:0;border-radius:20px;padding:24px;box-shadow:0 10px 50px #12243b40}dialog::backdrop{background:#15263a80} dialog h2{margin-bottom:12px}dialog p{line-height:1.5}.actions{display:flex;gap:10px;justify-content:flex-end}.actions button{font:inherit;padding:12px;border:0;border-radius:10px;cursor:pointer;font-weight:650}.yes{background:#176c43;color:white}.no{background:#e8edf3;color:#25364d}
+@media(min-width:400px){section{padding:24px}.avatar{font-size:14px}.face{width:61px;height:61px;font-size:33px}}
+</style></head>
+<body><main><header><h1>Billes Insulin</h1><p id="date"></p></header>
+<section id="morning"><div class="heading"><span class="symbol" aria-hidden="true">☀️</span><h2>Morgondos</h2></div><div class="status" role="status">Hämtar status…</div><div class="avatars"></div></section>
+<section class="evening" id="evening"><div class="heading"><span class="symbol" aria-hidden="true">🌙</span><h2>Kvällsdos</h2></div><div class="status" role="status">Hämtar status…</div><div class="avatars"></div></section>
+<footer><div id="updated" aria-live="polite">Senast uppdaterad: —</div><button id="refresh" type="button">↻ Uppdatera</button><div class="notice" id="notice" role="status"></div><div class="notice">En utebliven kvittens betyder inte att dosen inte har givits.</div></footer>
+</main><dialog id="confirm"><h2>Bekräfta kvittens</h2><p id="question"></p><form method="dialog" class="actions"><button class="no" value="cancel">Avbryt</button><button class="yes" value="yes">Bekräfta</button></form></dialog>
+<script>
+const API = ''; // Ange den driftsatta Worker-adressen här, utan avslutande snedstreck.
+const people=[['Mamma','👩'],['Pappa','👨'],['Emil','👦'],['Boende','🏠']];
+const zone='Europe/Stockholm';
+const dayFmt=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const timeFmt=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,hour:'2-digit',minute:'2-digit'});
+const keyFmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
+function isoDay(d=new Date()){const p=Object.fromEntries(keyFmt.formatToParts(d).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day}
+const el=id=>document.getElementById(id);
+let key=new URLSearchParams(location.hash.slice(1)).get('nyckel')||'';
+let data=null, busy=false, fresh=false,lastSync=null, offline=false;
+for(const slot of ['morning','evening']){
+ const avatars=el(slot).querySelector('.avatars');
+ for(const [name,face] of people){
+  const b=document.createElement('button');b.type='button';b.className='avatar';b.disabled=true;b.dataset.person=name;b.setAttribute('aria-label','Kvittera som '+name);
+  const a=document.createElement('span');a.className='face';a.textContent=face;a.setAttribute('aria-hidden','true');
+  const label=document.createElement('span');label.textContent=name;b.append(a,label);b.addEventListener('click',()=>confirmDose(slot,name));avatars.append(b);
+ }
+}
+function draw(){
+ el('date').textContent=dayFmt.format(new Date());
+ const valid=fresh&&data&&data.date===isoDay()&&!offline;
+ for(const slot of ['morning','evening']){
+ const section=el(slot),status=section.querySelector('.status'),record=valid?data[slot]:null;
+ status.className='status'+(record?' done':!valid?' warning':'');
+ status.textContent=record?'✓ Kvitterad av '+record.person+' kl. '+timeFmt.format(new Date(record.at)):valid?'Ingen kvittens registrerad':'Status ej verifierad';
+ for(const b of section.querySelectorAll('button')){b.disabled=busy||!valid||!!record;b.classList.toggle('selected',!!record&&record.person===b.dataset.person)}
+ }
+ el('refresh').disabled=busy;
+ el('updated').textContent='Senast uppdaterad: '+(lastSync?timeFmt.format(lastSync):'—');
+}
+async function request(method='GET',body){
+ if(!API)throw Error('Sidan är inte ansluten till en gemensam databas ännu.');
+ if(!key)throw Error('Öppna den delade länken för att komma åt kvittenserna.');
+ const r=await fetch(API+'/api/today',{method,cache:'no-store',headers:{'Authorization':'Bearer '+key,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error(r.status===401?'Länken saknar giltig åtkomst.':'Kunde inte verifiera status. Försök uppdatera.');
+ return r.json();
+}
+async function refresh(){
+ if(busy)return;busy=true;draw();
+ try{data=await request();lastSync=new Date();fresh=true;offline=false;el('notice').textContent='';}
+ catch(e){fresh=false;offline=true;el('notice').textContent=e.message||'Anslutningen saknas. Ingen kvittens kan göras.';}
+ finally{busy=false;draw()}
+}
+async function confirmDose(slot,name){
+ if(busy||!fresh||!data||data.date!==isoDay()||data[slot])return;
+ const day=data.date;el('question').textContent='Bekräftar du att '+(slot==='morning'?'morgondosen':'kvällsdosen')+' redan har givits? Kvitteras som '+name+'.';
+ const dialog=el('confirm');dialog.returnValue='cancel';dialog.showModal();await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+ if(dialog.returnValue!=='yes'||busy)return;
+ busy=true;draw();
+ try{data=await request('POST',{slot,person:name,date:day});lastSync=new Date();fresh=true;offline=false;el('notice').textContent=data.alreadyRecorded?'Dosen var redan kvitterad. Statusen har uppdaterats.':data.dateChanged?'Datumet har ändrats. Ingen kvittens sparades.':'';}
+ catch(e){fresh=false;offline=true;el('notice').textContent='Kvittensen kunde inte verifieras. Uppdatera sidan innan du gör något mer.';}
+ finally{busy=false;draw()}
+}
+el('refresh').addEventListener('click',refresh);addEventListener('online',refresh);addEventListener('offline',()=>{fresh=false;offline=true;draw();el('notice').textContent='Ingen anslutning. Statusen går inte att verifiera.'});document.addEventListener('visibilitychange',()=>{if(!document.hidden){fresh=false;draw();refresh()}});setInterval(()=>{if(!document.hidden)refresh()},15000);draw();refresh();
+</script></body></html>
