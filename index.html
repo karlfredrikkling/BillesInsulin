@@ -22,7 +22,7 @@ dialog{max-width:calc(100% - 32px);width:360px;border:0;border-radius:20px;paddi
 <nav class="calendar" aria-label="Datum"><button type="button" id="prev" aria-label="Föregående datum"><span class="arrow" aria-hidden="true">‹</span>Föregående</button><button type="button" id="today">Idag</button><button type="button" id="next" aria-label="Nästa datum"><span class="arrow" aria-hidden="true">›</span>Nästa</button></nav><footer><div id="updated" aria-live="polite">Senast uppdaterad: —</div><button id="refresh" type="button">↻ Uppdatera</button><div class="notice" id="notice" role="status"></div><div class="notice">En utebliven kvittens betyder inte att dosen inte har givits.</div></footer>
 </main><dialog id="confirm"><h2 id="modal-title">Bekräfta kvittens</h2><p id="question"></p><form method="dialog" class="actions"><button class="no" value="cancel">Avbryt</button><button class="yes" value="yes">Bekräfta</button></form></dialog>
 <script>
-const API = ''; // Ange den driftsatta Worker-adressen här, utan avslutande snedstreck.
+const API = 'https://billes-insulin.karlfredrikkling.workers.dev';
 const people=[['Mamma','👩'],['Pappa','👨'],['Emil','👦'],['Boende','🏠']];
 const zone='Europe/Stockholm';
 const dayFmt=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,weekday:'long',day:'numeric',month:'long',year:'numeric'});
